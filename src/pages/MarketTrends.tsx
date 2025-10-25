@@ -119,7 +119,7 @@ const MarketTrends = () => {
             if (commodity) {
                 setSelectedCommodity(commodity.id);
             }
-        } else if (field === 'state') {
+        } else if (field === 'state' || field === 'location') {
             setSelectedState(value);
         } else if (field === 'district') {
             setSelectedDistrict(value);

@@ -225,7 +225,7 @@ export const VoiceAssistant: React.FC = () => {
     return () => {
       eventBus.remove("speak", handleSpeak);
     };
-  }, [currentLanguage.code, speakText]);
+  }, [currentLanguage.code, speakText, isVoiceInteraction]);
 
   useEffect(() => {
     const handleNavigate = (event: CustomEvent<{ path: string }>) => {
@@ -273,10 +273,9 @@ export const VoiceAssistant: React.FC = () => {
       eventBus.remove('workflow-completed', handleWorkflowCompleted);
       eventBus.remove('upload-file', handleUploadFile);
       eventBus.remove('take-photo', handleTakePhoto);
-      eventBus.remove('check-status', handleCheckStatus);
-    };
-  }, []);
-
+          eventBus.remove('check-status', handleCheckStatus);
+        };
+      }, [navigate]);
   useEffect(() => {
     // This is now for loading saved workflows, not the static JSON ones.
     // The logic for this will need to be implemented.
@@ -307,206 +306,219 @@ export const VoiceAssistant: React.FC = () => {
 
   const processUserMessage = async (message: string, file?: File, isVoiceInput: boolean = false) => {
     console.log('processUserMessage called with isVoiceInput:', isVoiceInput);
-
-    // Detect the language of the user's message
-    let detectedLanguage = currentLanguage.code;
-    try {
-      detectedLanguage = await detectLanguage(message);
-    } catch (error) {
-      console.warn('Language detection failed, using current language:', error);
-    }
-
-    // Handle simple greetings and basic queries without requiring a session
-    const lowerMessage = message.toLowerCase().trim();
-    const isGreeting = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'how are you', 'hey hi how are you', 'tell me a joke'].includes(lowerMessage) ||
-                      lowerMessage.startsWith('hi ') ||
-                      lowerMessage.startsWith('hello ') ||
-                      lowerMessage.startsWith('good morning') ||
-                      lowerMessage.startsWith('good afternoon') ||
-                      lowerMessage.startsWith('good evening');
-
-    // Check for joke request in any language
-    const isJokeRequest = lowerMessage.includes('joke') || lowerMessage.includes('joke cheppa') || lowerMessage.includes('joke cheppu') || lowerMessage.includes('oka joke cheppa') || lowerMessage.includes('oka joke cheppu') || lowerMessage.includes('joke bol') || lowerMessage.includes('joke sunao') || lowerMessage.includes('joke sollunga') || lowerMessage.includes('joke heli') || lowerMessage.includes('joke parayuka') || lowerMessage.includes('joke boliye');
-
-    // Check for basic farming-related queries that can be handled without session
-    const isBasicQuery = lowerMessage.includes('weather') || lowerMessage.includes('market') || lowerMessage.includes('price') || lowerMessage.includes('crop') || lowerMessage.includes('disease') || lowerMessage.includes('pesticide') || lowerMessage.includes('fertilizer') || lowerMessage.includes('scheme') || lowerMessage.includes('government') || lowerMessage.includes('loan') || lowerMessage.includes('subsidy');
-
-    // Handle specific market price queries
-    if (lowerMessage.includes('market price') || lowerMessage.includes('price of')) {
-      const crops = ['tomato', 'potato', 'onion', 'wheat', 'rice', 'beans', 'cabbage'];
-      const crop = crops.find(c => lowerMessage.includes(c));
-      if (crop) {
-        // Navigate to market trends page and set the crop
-        navigate('/market-trends');
-        setTimeout(() => {
-          eventBus.dispatch('fill-market-trends-field', { field: 'commodity', value: crop });
-        }, 1000);
-
-        // Use pre-translated responses for each crop
-        const cropResponses = {
-          tomato: "I've opened the market trends page for tomato. Please select your location to see current prices.",
-          potato: "I've opened the market trends page for potato. Please select your location to see current prices.",
-          onion: "I've opened the market trends page for onion. Please select your location to see current prices.",
-          wheat: "I've opened the market trends page for wheat. Please select your location to see current prices.",
-          rice: "I've opened the market trends page for rice. Please select your location to see current prices.",
-          beans: "I've opened the market trends page for beans. Please select your location to see current prices.",
-          cabbage: "I've opened the market trends page for cabbage. Please select your location to see current prices."
-        };
-
-        let responseText = cropResponses[crop as keyof typeof cropResponses];
-        // Translate response to detected language if not English
-        if (detectedLanguage !== 'en') {
-          try {
-            responseText = await translateText(responseText, detectedLanguage, 'en');
-          } catch (error) {
-            console.warn('Translation failed for market price response:', error);
-          }
-        }
-        const botMessage: AIMessage = {
-          id: `${new Date().toISOString()}-bot`,
-          content: responseText,
-          sender: 'bot',
-          timestamp: new Date(),
-        };
-        setConversation(prev => [...prev, botMessage]);
-        speakText(responseText, detectedLanguage);
-        setIsThinking(false);
-        setStatus('idle');
-        return;
-      }
-    }
-
-    if (isGreeting || isJokeRequest || isBasicQuery) {
-      const responses = {
-        en: {
-          greeting: "Good morning! I'm Bheema, your AI farming assistant. How can I help you with your farming needs today?",
-          joke: "Why did the scarecrow win an award? Because he was outstanding in his field! 🌾",
-          weather: "I can help you check the current weather conditions for your location. Would you like me to get the weather information?",
-          market: "I can provide you with current market prices for various crops and commodities. What would you like to know about market trends?",
-          crop: "I can help you with crop recommendations, disease detection, and farming advice. What specific crop are you working with?",
-          disease: "I can help identify crop diseases from photos and provide treatment recommendations. Would you like to upload an image of your crop?",
-          scheme: "I can provide information about various government schemes and subsidies available for farmers. Which scheme are you interested in?"
-        },
-        hi: {
-          greeting: "सुप्रभात! मैं भीमा हूं, आपका AI कृषि सहायक। आज मैं आपकी कृषि संबंधी जरूरतों में कैसे मदद कर सकता हूं?",
-          joke: "स्केयरक्रो को पुरस्कार क्यों मिला? क्योंकि वह अपने क्षेत्र में उत्कृष्ट था! 🌾",
-          weather: "मैं आपके स्थान के मौजूदा मौसम की स्थिति की जांच करने में आपकी मदद कर सकता हूं। क्या आप चाहते हैं कि मैं मौसम की जानकारी प्राप्त करूं?",
-          market: "मैं आपको विभिन्न फसलों और वस्तुओं के वर्तमान बाजार मूल्य प्रदान कर सकता हूं। बाजार के रुझानों के बारे में आप क्या जानना चाहते हैं?",
-          crop: "मैं फसल की सिफारिश, बीमारी का पता लगाने और कृषि सलाह में आपकी मदद कर सकता हूं। आप किस विशिष्ट फसल के साथ काम कर रहे हैं?",
-          disease: "मैं फोटो से फसल की बीमारियों की पहचान कर सकता हूं और उपचार की सिफारिश दे सकता हूं। क्या आप अपनी फसल की एक छवि अपलोड करना चाहते हैं?",
-          scheme: "मैं किसानों के लिए उपलब्ध विभिन्न सरकारी योजनाओं और सब्सिडी के बारे में जानकारी प्रदान कर सकता हूं। आप किस योजना में रुचि रखते हैं?"
-        },
-        te: {
-          greeting: "శుభోదయం! నేను బీమా, మీ AI వ్యవసాయ సహాయకుడు. నేటి మీ వ్యవసాయ అవసరాలలో నేను ఎలా సహాయం చేయగలను?",
-          joke: "స్కేర్క్రోకు అవార్డ్ ఎందుకు వచ్చింది? ఎందుకంటే అతను తన ఫీల్డ్‌లో అత్యుత్తమంగా ఉన్నాడు! 🌾",
-          weather: "మీ స్థానం వాతావరణ పరిస్థితులను తనిఖీ చేయడంలో నేను మీకు సహాయం చేయగలను. వాతావరణ సమాచారాన్ని పొందాలని మీరు కోరుకుంటున్నారా?",
-          market: "వివిధ పంటలు మరియు వస్తువులకు ప్రస్తుత మార్కెట్ ధరలను నేను మీకు అందించగలను. మార్కెట్ ట్రెండ్‌ల గురించి మీరు ఏమి తెలుసుకోవాలనుకుంటున్నారు?",
-          crop: "పంట సిఫార్సులు, వ్యాధి గుర్తింపు మరియు వ్యవసాయ సలహాలో నేను మీకు సహాయం చేయగలను. మీరు ఏ ప్రత్యేక పంటతో పని చేస్తున్నారు?",
-          disease: "ఫోటోల నుండి పంట వ్యాధులను గుర్తించి చికిత్స సిఫార్సులను అందించగలను. మీ పంట చిత్రాన్ని అప్‌లోడ్ చేయాలని మీరు కోరుకుంటున్నారా?",
-          scheme: "రైతులకు అందుబాటులో ఉన్న వివిధ ప్రభుత్వ పథకాలు మరియు సబ్సిడీల గురించి సమాచారాన్ని అందించగలను. ఏ పథకంలో మీకు ఆసక్తి ఉంది?"
-        },
-        ta: {
-          greeting: "காலை வணக்கம்! நான் பீமா, உங்கள் AI விவசாய உதவியாளர். இன்று உங்கள் விவசாயத் தேவைகளில் நான் எவ்வாறு உதவ முடியும்?",
-          joke: "ஸ்கேர்க்ரோவுக்கு விருது ஏன் கிடைத்தது? ஏனென்றால் அவர் தனது வயலில் மிகவும் சிறப்பாக இருந்தார்! 🌾",
-          weather: "உங்கள் இடத்தின் தற்போதைய வானிலை நிலைமைகளை சரிபார்க்க உதவ முடியும். வானிலை தகவலைப் பெற வேண்டுமா?",
-          market: "பல்வேறு பயிர்கள் மற்றும் பொருட்களின் தற்போதைய சந்தை விலைகளை வழங்க முடியும். சந்தை போக்குகளைப் பற்றி என்ன தெரிந்து கொள்ள விரும்புகிறீர்கள்?",
-          crop: "பயிர் பரிந்துரைகள், நோய் கண்டறிதல் மற்றும் விவசாய ஆலோசனையில் உதவ முடியும். எந்த குறிப்பிட்ட பயிருடன் வேலை செய்கிறீர்கள்?",
-          disease: "புகைப்படங்களிலிருந்து பயிர் நோய்களை அடையாளம் கண்டு சிகிச்சை பரிந்துரைகளை வழங்க முடியும். உங்கள் பயிரின் படத்தை பதிவேற்ற விரும்புகிறீர்களா?",
-          scheme: "விவசாயிகளுக்கு கிடைக்கும் பல்வேறு அரசு திட்டங்கள் மற்றும் மானியங்களைப் பற்றிய தகவலை வழங்க முடியும். எந்த திட்டத்தில் ஆர்வம் உள்ளது?"
-        },
-        kn: {
-          greeting: "ಶುಭೋದಯ! ನಾನು ಬೀಮಾ, ನಿಮ್ಮ AI ಕೃಷಿ ಸಹಾಯಕ. ಇಂದು ನಿಮ್ಮ ಕೃಷಿ ಅಗತ್ಯಗಳಲ್ಲಿ ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
-          joke: "ಸ್ಕೇರ್ಕ್ರೋಗೆ ಪ್ರಶಸ್ತಿ ಏಕೆ ಸಿಕ್ಕಿತು? ಏಕೆಂದರೆ ಅವನು ತನ್ನ ಕ್ಷೇತ್ರದಲ್ಲಿ ಅತ್ಯುತ್ತಮನಾಗಿದ್ದನು! 🌾",
-          weather: "ನಿಮ್ಮ ಸ್ಥಳದ ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಸ್ಥಿತಿಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ನಾನು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಬಹುದು. ಹವಾಮಾನ ಮಾಹಿತಿಯನ್ನು ಪಡೆಯಲು ನೀವು ಬಯಸುತ್ತೀರಾ?",
-          market: "ವಿವಿಧ ಬೆಳೆಗಳು ಮತ್ತು ಸರಕುಗಳ ಪ್ರಸ್ತುತ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳನ್ನು ನಾನು ನಿಮಗೆ ಒದಗಿಸಬಹುದು. ಮారುಕಟ್ಟೆ ಪ್ರವೃತ್ತಿಗಳ ಬಗ್ಗೆ ನೀವು ಏನು ತಿಳಿದುಕೊಳ್ಳಲು ಬಯಸುತ್ತೀರಿ?",
-          crop: "ಬೆಳೆ ಶಿಫಾರಸುಗಳು, ರೋಗ ಪತ್ತೆ ಮತ್ತು ಕೃಷಿ ಸಲಹೆಯಲ್ಲಿ ನಾನು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಬಹುದು. ನೀವು ಯಾವ ನಿರ್ದಿಷ್ಟ ಬೆಳೆಯೊಂದಿಗೆ ಕೆಲಸ ಮಾಡುತ್ತಿದ್ದೀರಿ?",
-          disease: "ಫೋಟೋಗಳಿಂದ ಬೆಳೆ ರೋಗಗಳನ್ನು ಗುರುತಿಸಿ ಮತ್ತು ಚಿಕಿತ್ಸಾ ಶಿಫಾರಸುಗಳನ್ನು ಒದಗಿಸಬಹುದು. ನಿಮ್ಮ ಬೆಳೆಯ ಚಿತ్రವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ನೀವು ಬಯಸುತ್ತೀರಾ?",
-          scheme: "ರೈತರಿಗೆ ಲಭ್ಯವಿರುವ ವಿವಿಧ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಮತ್ತು ಸಬ್ಸిడಿಗಳ ಬಗ್ಗೆ ಮಾಹಿತಿಯನ್ನು ಒದಗಿಸಬಹುದು. ಯಾವ ಯೋಜನೆಯಲ್ಲಿ ನೀವು ಆಸಕ್ತಿ ಹೊಂದಿದ್ದೀರಿ?"
-        },
-        mr: {
-          greeting: "शुभोदय! मी भीमा आहे, तुमचा AI शेती सहायक. आज मी तुमच्या शेतीच्या गरजांमध्ये कशी मदत करू शकतो?",
-          joke: "स्केयरक्रोला पुरस्कार का मिळाला? कारण तो त्याच्या क्षेत्रात उत्कृष्ट होता! 🌾",
-          weather: "तुमच्या स्थानाच्या सध्याच्या हवामान परिस्थिती तपासण्यात मी तुम्हाला मदत करू शकतो. तुम्हाला हवामान माहिती मिळवायची आहे का?",
-          market: "विविध पिके आणि वस्तूंच्या सध्याच्या बाजारभावांची माहिती मी तुम्हाला देऊ शकतो. बाजार ट्रेंड्सबद्दल तुम्हाला काय माहिती हवी आहे?",
-          crop: "पिक शिफारसी, रोग शोध आणि शेती सल्ल्यात मी तुम्हाला मदत करू शकतो. तुम्ही कोणत्या विशिष्ट पिकाबरोबर काम करत आहात?",
-          disease: "फोटोंमधून पिक रोग ओळखून उपचार शिफारसी देऊ शकतो. तुमच्या पिकाचे प्रतिमा अपलोड करायचे आहे का?",
-          scheme: "शेतकऱ्यांसाठी उपलब्ध असलेल्या विविध सरकारी योजना आणि सबसिडीबद्दल माहिती देऊ शकतो. तुम्हाला कोणत्या योजनेबद्दल माहिती हवी आहे?"
-        }
-      };
-
-      const langResponses = responses[detectedLanguage as keyof typeof responses] || responses.en;
-      let greetingResponse = langResponses.greeting;
-
-      if (lowerMessage === 'tell me a joke' || isJokeRequest) {
-        greetingResponse = langResponses.joke;
-      } else if (isBasicQuery) {
-        // Determine which type of query it is and respond accordingly
-        if (lowerMessage.includes('weather')) {
-          greetingResponse = langResponses.weather;
-        } else if (lowerMessage.includes('market') || lowerMessage.includes('price')) {
-          greetingResponse = langResponses.market;
-        } else if (lowerMessage.includes('crop')) {
-          greetingResponse = langResponses.crop;
-        } else if (lowerMessage.includes('disease')) {
-          greetingResponse = langResponses.disease;
-        } else if (lowerMessage.includes('scheme') || lowerMessage.includes('government') || lowerMessage.includes('loan') || lowerMessage.includes('subsidy')) {
-          greetingResponse = langResponses.scheme;
-        } else {
-          greetingResponse = langResponses.greeting;
-        }
-      }
-
-      const botMessage: AIMessage = {
-        id: `${new Date().toISOString()}-bot`,
-        content: greetingResponse,
-        sender: 'bot',
-        timestamp: new Date(),
-      };
-      setConversation(prev => [...prev, botMessage]);
-      // Always speak the response for voice assistant interactions
-      speakText(greetingResponse, detectedLanguage);
-      setIsThinking(false);
-      setStatus('idle');
-      return;
-    }
-
-    // Skip session check if workflow is active or paused - workflows handle their own logic
-    if (!sessionId && !dynamicWorkflowEngine.isActive() && !dynamicWorkflowEngine.isPaused()) {
-      // Wait for session to be initialized
-      let attempts = 0;
-      const maxAttempts = 10;
-      const checkSession = () => {
-        if (sessionId) {
-          // Session is now available, proceed with processing
-          processUserMessage(message, file, isVoiceInput);
-        } else if (attempts < maxAttempts) {
-          attempts++;
-          setTimeout(checkSession, 500); // Check again in 500ms
-        } else {
-          // Give up after max attempts
-          let errorMessage = "I'm still initializing. Please try again in a moment.";
-          const botMessage: AIMessage = {
-            id: `${new Date().toISOString()}-bot`,
-            content: errorMessage,
-            sender: 'bot',
-            timestamp: new Date(),
-          };
-          setConversation(prev => [...prev, botMessage]);
-          if (isVoiceInput) {
-            speakText(errorMessage, detectedLanguage);
-          }
-          setIsThinking(false);
-          setStatus('idle');
-        }
-      };
-      checkSession();
-      return;
-    }
-
     setIsThinking(true);
     setStatus('thinking');
 
     try {
+      // Detect the language of the user's message
+      let detectedLanguage = currentLanguage.code;
+      try {
+        detectedLanguage = await detectLanguage(message);
+      } catch (error) {
+        console.warn('Language detection failed, using current language:', error);
+      }
+
+      // Handle simple greetings and basic queries without requiring a session
+      const lowerMessage = message.toLowerCase().trim();
+      const isGreeting = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'how are you', 'hey hi how are you', 'tell me a joke'].includes(lowerMessage) ||
+                        lowerMessage.startsWith('hi ') ||
+                        lowerMessage.startsWith('hello ') ||
+                        lowerMessage.startsWith('good morning') ||
+                        lowerMessage.startsWith('good afternoon') ||
+                        lowerMessage.startsWith('good evening');
+
+      // Check for joke request in any language
+      const isJokeRequest = lowerMessage.includes('joke') || lowerMessage.includes('joke cheppa') || lowerMessage.includes('joke cheppu') || lowerMessage.includes('oka joke cheppa') || lowerMessage.includes('oka joke cheppu') || lowerMessage.includes('joke bol') || lowerMessage.includes('joke sunao') || lowerMessage.includes('joke sollunga') || lowerMessage.includes('joke heli') || lowerMessage.includes('joke parayuka') || lowerMessage.includes('joke boliye');
+
+      // Check for basic farming-related queries that can be handled without session
+      const isBasicQuery = lowerMessage.includes('weather') || lowerMessage.includes('market') || lowerMessage.includes('price') || lowerMessage.includes('crop') || lowerMessage.includes('disease') || lowerMessage.includes('pesticide') || lowerMessage.includes('fertilizer') || lowerMessage.includes('scheme') || lowerMessage.includes('government') || lowerMessage.includes('loan') || lowerMessage.includes('subsidy');
+
+      // Handle specific market price queries
+      if (lowerMessage.includes('market price') || lowerMessage.includes('price of')) {
+        const crops = ['tomato', 'potato', 'onion', 'wheat', 'rice', 'beans', 'cabbage'];
+        const crop = crops.find(c => lowerMessage.includes(c));
+        if (crop) {
+          const locationMatch = lowerMessage.match(/in\s(\w+)/);
+          const location = locationMatch ? locationMatch[1] : null;
+
+          // Navigate to market trends page and set the crop
+          navigate('/market-trends');
+          setTimeout(() => {
+            eventBus.dispatch('fill-market-trends-field', { field: 'commodity', value: crop });
+            if (location) {
+              eventBus.dispatch('fill-market-trends-field', { field: 'location', value: location });
+            }
+          }, 1000);
+
+          // Use pre-translated responses for each crop
+          const cropResponses = {
+            tomato: "I've opened the market trends page for tomato. Please select your location to see current prices.",
+            potato: "I've opened the market trends page for potato. Please select your location to see current prices.",
+            onion: "I've opened the market trends page for onion. Please select your location to see current prices.",
+            wheat: "I've opened the market trends page for wheat. Please select your location to see current prices.",
+            rice: "I've opened the market trends page for rice. Please select your location to see current prices.",
+            beans: "I've opened the market trends page for beans. Please select your location to see current prices.",
+            cabbage: "I've opened the market trends page for cabbage. Please select your location to see current prices."
+          };
+
+          let responseText = cropResponses[crop as keyof typeof cropResponses];
+
+          if (location) {
+            responseText = `I've opened the market trends page for ${crop} in ${location}.`;
+          }
+          // Translate response to detected language if not English
+          if (detectedLanguage !== 'en') {
+            try {
+              responseText = await translateText(responseText, detectedLanguage, 'en');
+            } catch (error) {
+              console.warn('Translation failed for market price response:', error);
+            }
+          }
+          const botMessage: AIMessage = {
+            id: `${new Date().toISOString()}-bot`,
+            content: responseText,
+            sender: 'bot',
+            timestamp: new Date(),
+          };
+          setConversation(prev => [...prev, botMessage]);
+          speakText(responseText, detectedLanguage);
+          return;
+        }
+      } else if (lowerMessage.includes('open market trend')) {
+        navigate('/market-trends');
+        const responseText = "I've opened the market trends page for you.";
+        const botMessage: AIMessage = {
+            id: `${new Date().toISOString()}-bot`,
+            content: responseText,
+            sender: 'bot',
+            timestamp: new Date(),
+        };
+        setConversation(prev => [...prev, botMessage]);
+        speakText(responseText, detectedLanguage);
+        return;
+      } else if (isGreeting || isJokeRequest || isBasicQuery) {
+        const responses = {
+          en: {
+            greeting: "Good morning! I'm Bheema, your AI farming assistant. How can I help you with your farming needs today?",
+            joke: "Why did the scarecrow win an award? Because he was outstanding in his field! 🌾",
+            weather: "I can help you check the current weather conditions for your location. Would you like me to get the weather information?",
+            market: "I can provide you with current market prices for various crops and commodities. What would you like to know about market trends?",
+            crop: "I can help you with crop recommendations, disease detection, and farming advice. What specific crop are you working with?",
+            disease: "I can help identify crop diseases from photos and provide treatment recommendations. Would you like to upload an image of your crop?",
+            scheme: "I can provide information about various government schemes and subsidies available for farmers. Which scheme are you interested in?"
+          },
+          hi: {
+            greeting: "सुप्रभात! मैं भीमा हूं, आपका AI कृषि सहायक। आज मैं आपकी कृषि संबंधी जरूरतों में कैसे मदद कर सकता हूं?",
+            joke: "स्केयरक्रो को पुरस्कार क्यों मिला? क्योंकि वह अपने क्षेत्र में उत्कृष्ट था! 🌾",
+            weather: "मैं आपके स्थान के मौजूदा मौसम की स्थिति की जांच करने में आपकी मदद कर सकता हूं। क्या आप चाहते हैं कि मैं मौसम की जानकारी प्राप्त करूं?",
+            market: "मैं आपको विभिन्न फसलों और वस्तुओं के वर्तमान बाजार मूल्य प्रदान कर सकता हूं। बाजार के रुझानों के बारे में आप क्या जानना चाहते हैं?",
+            crop: "मैं फसल की सिफारिश, बीमारी का पता लगाने और कृषि सलाह में आपकी मदद कर सकता हूं। आप किस विशिष्ट फसल के साथ काम कर रहे हैं?",
+            disease: "मैं फोटो से फसल की बीमारियों की पहचान कर सकता हूं और उपचार की सिफारिश दे सकता हूं। क्या आप अपनी फसल की एक छवि अपलोड करना चाहते हैं?",
+            scheme: "मैं किसानों के लिए उपलब्ध विभिन्न सरकारी योजनाओं और सब्सिडी के बारे में जानकारी प्रदान कर सकता हूं। आप किस योजना में रुचि रखते हैं?"
+          },
+          te: {
+            greeting: "శుభోదయం! నేను బీమా, మీ AI వ్యవసాయ సహాయకుడు. నేటి మీ వ్యవసాయ అవసరాలలో నేను ఎలా సహాయం చేయగలను?",
+            joke: "స్కేర్క్రోకు అవార్డ్ ఎందుకు వచ్చింది? ఎందుకంటే అతను తన ఫీల్డ్‌లో అత్యుత్తమంగా ఉన్నాడు! 🌾",
+            weather: "మీ స్థానం వాతావరణ పరిస్థితులను తనిఖీ చేయడంలో నేను మీకు సహాయం చేయగలను. వాతావరణ సమాచారాన్ని పొందాలని మీరు కోరుకుంటున్నారా?",
+            market: "వివిధ పంటలు మరియు వస్తువులకు ప్రస్తుత మార్కెట్ ధరలను నేను మీకు అందించగలను. మార్కెట్ ట్రెండ్‌ల గురించి మీరు ఏమి తెలుసుకోవాలనుకుంటున్నారు?",
+            crop: "పంట సిఫార్సులు, వ్యాధి గుర్తింపు మరియు వ్యవసాయ సలహాలో నేను మీకు సహాయం చేయగలను. మీరు ఏ ప్రత్యేక పంటతో పని చేస్తున్నారు?",
+            disease: "ఫోటోల నుండి పంట వ్యాధులను గుర్తించి చికిత్స సిఫార్సులను అందించగలను. మీ పంట చిత్రాన్ని అప్‌లోడ్ చేయాలని మీరు కోరుకుంటున్నారా?",
+            scheme: "రైతులకు అందుబాటులో ఉన్న వివిధ ప్రభుత్వ పథకాలు మరియు సబ్సిడీల గురించి సమాచారాన్ని అందించగలను. ఏ పథకంలో మీకు ఆసక్తి ఉంది?"
+          },
+          ta: {
+            greeting: "காலை வணக்கம்! நான் பீமா, உங்கள் AI விவசாய உதவியாளர். இன்று உங்கள் விவசாயத் தேவைகளில் நான் எவ்வாறு உதவ முடியும்?",
+            joke: "ஸ்கேர்க்ரோவுக்கு விருது ஏன் கிடைத்தது? ஏனென்றால் அவர் தனது வயலில் மிகவும் சிறப்பாக இருந்தார்! 🌾",
+            weather: "உங்கள் இடத்தின் தற்போதைய வானிலை நிலைமைகளை சரிபார்க்க உதவ முடியும். வானிலை தகவலைப் பெற வேண்டுமா?",
+            market: "பல்வேறு பயிர்கள் மற்றும் பொருட்களின் தற்போதைய சந்தை விலைகளை வழங்க முடியும். சந்தை போக்குகளைப் பற்றி என்ன தெரிந்து கொள்ள விரும்புகிறீர்கள்?",
+            crop: "பயிர் பரிந்துரைகள், நோய் கண்டறிதல் மற்றும் விவசாய ஆலோசனையில் உதவ முடியும். எந்த குறிப்பிட்ட பயிருடன் வேலை செய்கிறீர்கள்?",
+            disease: "புகைப்படங்களிலிருந்து பயிர் நோய்களை அடையாளம் கண்டு சிகிச்சை பரிந்துரைகளை வழங்க முடியும். உங்கள் பயிரின் படத்தை பதிவேற்ற விரும்புகிறீர்களா?",
+            scheme: "விவசாயிகளுக்கு கிடைக்கும் பல்வேறு அரசு திட்டங்கள் மற்றும் மானியங்களைப் பற்றிய தகவலை வழங்க முடியும். எந்த திட்டத்தில் ஆர்வம் உள்ளது?"
+          },
+          kn: {
+            greeting: "ಶುಭೋದಯ! ನಾನು ಬೀಮಾ, ನಿಮ್ಮ AI ಕೃಷಿ ಸಹಾಯಕ. ಇಂದು ನಿಮ್ಮ ಕೃಷಿ ಅಗತ್ಯಗಳಲ್ಲಿ ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?",
+            joke: "ಸ್ಕೇರ್ಕ್ರೋಗೆ ಪ್ರಶಸ್ತಿ ಏಕೆ ಸಿಕ್ಕಿತು? ಏಕೆಂದರೆ ಅವನು ತನ್ನ ಕ್ಷೇತ್ರದಲ್ಲಿ ಅತ್ಯುತ್ತಮನಾಗಿದ್ದನು! 🌾",
+            weather: "ನಿಮ್ಮ ಸ್ಥಳದ ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಸ್ಥಿತಿಗಳನ್ನು ಪರಿಶೀಲಿಸಲು ನಾನು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಬಹುದು. ಹವಾಮಾನ ಮಾಹಿತಿಯನ್ನು ಪಡೆಯಲು ನೀವು ಬಯಸುತ್ತೀರಾ?",
+            market: "ವಿವಿಧ ಬೆಳೆಗಳು ಮತ್ತು ಸರಕುಗಳ ಪ್ರಸ್ತುತ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳನ್ನು ನಾನು ನಿಮಗೆ ಒದಗಿಸಬಹುದು. ಮారುಕಟ್ಟೆ ಪ್ರವೃತ್ತಿಗಳ ಬಗ್ಗೆ ನೀವು ಏನು ತಿಳಿದುಕೊಳ್ಳಲು ಬಯಸುತ್ತೀರಿ?",
+            crop: "ಬೆಳೆ ಶಿಫಾರಸುಗಳು, ರೋಗ ಪತ್ತೆ ಮತ್ತು ಕೃಷಿ ಸಲಹೆಯಲ್ಲಿ ನಾನು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಬಹುದು. ನೀವು ಯಾವ ನಿರ್ದಿಷ್ಟ ಬೆಳೆಯೊಂದಿಗೆ ಕೆಲಸ ಮಾಡುತ್ತಿದ್ದೀರಿ?",
+            disease: "ಫೋಟೋಗಳಿಂದ ಬೆಳೆ ರೋಗಗಳನ್ನು ಗುರುತಿಸಿ ಮತ್ತು ಚಿಕಿತ್ಸಾ ಶಿಫಾರಸುಗಳನ್ನು ಒದಗಿಸಬಹುದು. ನಿಮ್ಮ ಬೆಳೆಯ ಚಿತ్రವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ನೀವು ಬಯಸುತ್ತೀರಾ?",
+            scheme: "ರೈತರಿಗೆ ಲಭ್ಯವಿರುವ ವಿವಿಧ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಮತ್ತು ಸಬ್ಸిడಿಗಳ ಬಗ್ಗೆ ಮಾಹಿತಿಯನ್ನು ಒದಗಿಸಬಹುದು. ಯಾವ ಯೋಜನೆಯಲ್ಲಿ ನೀವು ಆಸಕ್ತಿ ಹೊಂದಿದ್ದೀರಿ?"
+          },
+          mr: {
+            greeting: "शुभोदय! मी भीमा आहे, तुमचा AI शेती सहायक. आज मी तुमच्या शेतीच्या गरजांमध्ये कशी मदत करू शकतो?",
+            joke: "स्केयरक्रोला पुरस्कार का मिळाला? कारण तो त्याच्या क्षेत्रात उत्कृष्ट होता! 🌾",
+            weather: "तुमच्या स्थानाच्या सध्याच्या हवामान परिस्थिती तपासण्यात मी तुम्हाला मदत करू शकतो. तुम्हाला हवामान माहिती मिळवायची आहे का?",
+            market: "विविध पिके आणि वस्तूंच्या सध्याच्या बाजारभावांची माहिती मी तुम्हाला देऊ शकतो. बाजार ट्रेंड्सबद्दल तुम्हाला काय माहिती हवी आहे?",
+            crop: "पिक शिफारसी, रोग शोध आणि शेती सल्ल्यात मी तुम्हाला मदत करू शकतो. तुम्ही कोणत्या विशिष्ट पिकाबरोबर काम करत आहात?",
+            disease: "फोटोंमधून पिक रोग ओळखून उपचार शिफारसी देऊ शकतो. तुमच्या पिकाचे प्रतिमा अपलोड करायचे आहे का?",
+            scheme: "शेतकऱ्यांसाठी उपलब्ध असलेल्या विविध सरकारी योजना आणि सबसिडीबद्दल माहिती देऊ शकतो. तुम्हाला कोणत्या योजनेबद्दल माहिती हवी आहे?"
+          }
+        };
+
+        const langResponses = responses[detectedLanguage as keyof typeof responses] || responses.en;
+        let greetingResponse = langResponses.greeting;
+
+        if (lowerMessage === 'tell me a joke' || isJokeRequest) {
+          greetingResponse = langResponses.joke;
+        } else if (isBasicQuery) {
+          // Determine which type of query it is and respond accordingly
+          if (lowerMessage.includes('weather')) {
+            greetingResponse = langResponses.weather;
+          } else if (lowerMessage.includes('market') || lowerMessage.includes('price')) {
+            greetingResponse = langResponses.market;
+          } else if (lowerMessage.includes('crop')) {
+            greetingResponse = langResponses.crop;
+          } else if (lowerMessage.includes('disease')) {
+            greetingResponse = langResponses.disease;
+          } else if (lowerMessage.includes('scheme') || lowerMessage.includes('government') || lowerMessage.includes('loan') || lowerMessage.includes('subsidy')) {
+            greetingResponse = langResponses.scheme;
+          } else {
+            greetingResponse = langResponses.greeting;
+          }
+        }
+
+        const botMessage: AIMessage = {
+          id: `${new Date().toISOString()}-bot`,
+          content: greetingResponse,
+          sender: 'bot',
+          timestamp: new Date(),
+        };
+        setConversation(prev => [...prev, botMessage]);
+        // Always speak the response for voice assistant interactions
+        speakText(greetingResponse, detectedLanguage);
+        return;
+      }
+
+      // Skip session check if workflow is active or paused - workflows handle their own logic
+      if (!sessionId && !dynamicWorkflowEngine.isActive() && !dynamicWorkflowEngine.isPaused()) {
+        // Wait for session to be initialized
+        let attempts = 0;
+        const maxAttempts = 10;
+        const checkSession = () => {
+          if (sessionId) {
+            // Session is now available, proceed with processing
+            processUserMessage(message, file, isVoiceInput);
+          } else if (attempts < maxAttempts) {
+            attempts++;
+            setTimeout(checkSession, 500); // Check again in 500ms
+          } else {
+            // Give up after max attempts
+            let errorMessage = "I'm still initializing. Please try again in a moment.";
+            const botMessage: AIMessage = {
+              id: `${new Date().toISOString()}-bot`,
+              content: errorMessage,
+              sender: 'bot',
+              timestamp: new Date(),
+            };
+            setConversation(prev => [...prev, botMessage]);
+            if (isVoiceInput) {
+              speakText(errorMessage, detectedLanguage);
+            }
+          }
+        };
+        checkSession();
+        return;
+      }
+
       if (dynamicWorkflowEngine.isPaused()) {
         const workflowResponse = dynamicWorkflowEngine.resumeWorkflow(message);
         if (workflowResponse) {
@@ -603,11 +615,8 @@ export const VoiceAssistant: React.FC = () => {
             .replace(/#(\w+)/g, '$1');
         speakText(textToSpeak, detectedLanguage);
     } finally {
-        // Don't reset thinking status here for voice inputs - let the UI show thinking until response is complete
-        if (!isVoiceInput) {
-            setIsThinking(false);
-            setStatus('idle');
-        }
+        setIsThinking(false);
+        setStatus('idle');
     }
   };
 
