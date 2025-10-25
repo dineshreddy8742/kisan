@@ -75,7 +75,7 @@ export const AgentInterface: React.FC<AgentInterfaceProps> = ({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 50, scale: 0.9 }}
           transition={{ duration: 0.3, ease: 'easeInOut' }}
-          className="fixed bottom-24 right-6 z-40 w-96 h-[32rem] bg-card/80 backdrop-blur-lg rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-primary/10"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-3rem)] h-[70vh] md:w-96 md:h-[32rem] md:bottom-24 md:left-auto md:right-6 md:translate-x-0 z-40 bg-card/80 backdrop-blur-lg rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-primary/10"
         >
           {/* Header */}
           <header className="bg-card/90 p-4 flex items-center justify-between border-b border-primary/10">
